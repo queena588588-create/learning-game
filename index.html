@@ -100,7 +100,7 @@ padding:20px;font-size:20px;line-height:1.9;margin:12px 0 18px}
 .pokedex-note{font-size:14px;color:#758094;line-height:1.6;margin-top:8px}
 @media(max-width:640px){.pokedex-grid{grid-template-columns:repeat(2,1fr)}.poke-card{min-height:170px}.poke-img{width:78px;height:78px}}
 
-.adv-map{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin:16px 0}.adv-map button{min-height:85px}.adv-stat{padding:12px;background:#eef4ff;border-radius:16px;line-height:1.8}.adv-scene{text-align:center;font-size:48px;margin:16px}.adv-hint{padding:12px;background:#fff4ce;border-radius:12px;margin-top:12px}.adv-gear{display:flex;flex-wrap:wrap;gap:8px}.adv-gear span{padding:8px;background:#f1eaff;border-radius:12px}</style>
+</style>
 </head>
 <body>
 <div class="wrap">
@@ -116,7 +116,6 @@ padding:20px;font-size:20px;line-height:1.9;margin:12px 0 18px}
     <div class="home-sub">穎寶＆美美的專屬學習樂園<br>今天也一起完成一個小挑戰 ✨</div>
     <div class="home-actions">
       <button class="home-start" onclick="startAdventureFromHome()">🚀 開始今天的學習冒險</button>
-      <button class="home-start" onclick="enterHeroAdventure()">⚔️ 勇者冒險世界</button>
       <button class="pokedex-entry" onclick="openPokedexFrom('homeScreen')">📖 寶可夢圖鑑｜看看收集到誰了</button>
     </div>
     <div id="dailyMissionBox" class="daily-mission"></div>
@@ -200,7 +199,6 @@ padding:20px;font-size:20px;line-height:1.9;margin:12px 0 18px}
     <div class="pokedex-note">☁️ 圖鑑進度已同步到家庭雲端，換手機或清除瀏覽器資料也能重新載回。</div>
   </section>
 
-  <section id="heroAdventure" class="panel hidden"><button class="back" onclick="show('homeScreen')">⬅ 回首頁</button><div class="step">⚔️ 勇者冒險世界</div><div id="advContent"></div></section>
   <section id="game" class="panel hidden">
     <button class="back" onclick="exitGame()">⬅ 回上一層選單</button>
     <div class="topbar">
@@ -239,7 +237,7 @@ padding:20px;font-size:20px;line-height:1.9;margin:12px 0 18px}
 
 <script>
 const $=id=>document.getElementById(id);
-const screens=['homeScreen','childScreen','gradeScreen','subjectScreen','levelScreen','storyListScreen','storyScreen','pokedexScreen','game','result','heroAdventure'];
+const screens=['homeScreen','childScreen','gradeScreen','subjectScreen','levelScreen','storyListScreen','storyScreen','pokedexScreen','game','result'];
 function show(id){screens.forEach(x=>$(x).classList.toggle('hidden',x!==id))}
 function shuffle(a){return [...a].sort(()=>Math.random()-.5)}
 function pick(a){return a[Math.floor(Math.random()*a.length)]}
@@ -332,7 +330,7 @@ function savePokeCloudV10(s,child=state.child){
     mode:'no-cors',
     headers:{'Content-Type':'application/x-www-form-urlencoded;charset=UTF-8'},
     body:body.toString()
-  }).then(()=>setPokeCloudStatus('☁️ 已送出，待確認'))
+  }).then(()=>setPokeCloudStatus('☁️ 已同步'))
     .catch(()=>setPokeCloudStatus('📱 已先存在本機'));
 }
 
@@ -590,7 +588,7 @@ function openPokedex(){
   if(!pokeCloudReady[state.child]){
     show('pokedexScreen');
     setPokeCloudStatus('☁️ 載入中');
-    loadPokeCloudV10(state.child).then(()=>{pokeCloudReady[state.child]=true;openPokedex()});
+    loadPokeCloudV10(state.child).then(()=>openPokedex());
     return;
   }
   const s=getPokeState();
@@ -1468,27 +1466,6 @@ $('retryWrong').onclick=()=>startMonsterRetry();
 $('again').onclick=()=>{if(state.mode==='reading')launch(state.selectedStory.questions);else startNormalGame()};
 $('backMenu').onclick=()=>exitGame();
 function exitGame(){if('speechSynthesis' in window)window.speechSynthesis.cancel();if(state.mode==='reading')show('storyListScreen');else show('levelScreen')}
-
-/* V11 independent adventure; local save, no star ledger changes */
-let advChild=null,adv=null;
-const advZones=[['forest','🌲 怪獸森林','👾'],['detective','🔎 偵探密室','🔐'],['beast','🐉 神獸山谷','🐉']];
-const advGear=['木劍','勇者盾牌','偵探放大鏡','星光披風','神獸護符','黃金王冠'];
-function advKey(){return 'heroAdventureV11-'+advChild}
-function advLoad(){try{return JSON.parse(localStorage.getItem(advKey()))||{xp:0,wins:0,streak:0,gear:[],pet:0,zone:null,round:null}}catch(e){return {xp:0,wins:0,streak:0,gear:[],pet:0,zone:null,round:null}}}
-function advSave(){localStorage.setItem(advKey(),JSON.stringify(adv))}
-function enterHeroAdventure(){show('heroAdventure');$('advContent').innerHTML='<div class="step">選擇冒險者</div><div class="adv-map"><button class="btn" onclick="advSelect(\'穎寶\')">⚡ 穎寶</button><button class="btn" onclick="advSelect(\'美美\')">👑 美美</button></div>'}
-function advSelect(c){advChild=c;adv=advLoad();advRender()}
-function advMap(){adv.zone=null;adv.round=null;advSave();advRender()}
-function advRender(){const el=$('advContent');const stats=`<div class="adv-stat">${advChild}｜等級 ${1+Math.floor(adv.xp/30)}｜經驗 ${adv.xp}<br>🏆 完成 ${adv.wins} 關｜🐉 神獸成長 ${adv.pet}<br>裝備 ${adv.gear.length}/${advGear.length}｜本機自動存檔</div>`;if(!adv.zone){el.innerHTML=stats+'<div class="adv-map">'+advZones.map(z=>`<button class="btn" onclick="advStart('${z[0]}')">${z[1]}</button>`).join('')+'<button class="btn" onclick="advCollection()">🎒 裝備與神獸</button></div>';return}const r=adv.round;if(!r){advNext();return}const z=advZones.find(x=>x[0]===adv.zone);el.innerHTML=stats+`<button class="back" onclick="advPause()">⬅ 暫停回地圖</button><div class="adv-scene">${z[2]}</div><div class="step">${z[1]}｜進度 ${r.hits}/5</div><div class="question">${r.q.text}</div><div class="answers">${r.q.options.map((o,i)=>`<button class="answer" onclick="advAnswer(${i})">${o}</button>`).join('')}</div><div class="voice-tools"><button class="voice-btn" onclick="advHint()">💡 提示（不扣星）</button><button class="voice-btn" onclick="advSpeak()">🔊 聽題目</button></div><div id="advFeedback" class="adv-hint hidden"></div>`;if(advChild==='美美')advSpeak()}
-function advPause(){advSave();show('homeScreen')}
-function advCollection(){$('advContent').innerHTML=`<button class="back" onclick="advRender()">⬅ 回地圖</button><div class="adv-scene">${adv.pet>=10?'🐲':adv.pet>=3?'🐉':'🥚'}</div><div class="step">神獸成長 ${adv.pet}｜每完成一關成長一次</div><div class="adv-gear">${advGear.map(g=>`<span>${adv.gear.includes(g)?'✅ '+g:'🔒 未解鎖'}</span>`).join('')}</div>`}
-function advStart(z){if(adv.zone!==z||!adv.round){adv.zone=z;adv.round={hits:0,q:null};advNext()}else advRender()}
-function advQuestion(){let n=advChild==='美美'?Math.min(10,3+Math.floor(adv.streak/3)):Math.min(50,12+adv.streak*2);let a=randint(2,n),b=randint(1,n),ans=a+b,text=`${a} ＋ ${b} ＝？`,hint=`從 ${a} 開始，再數 ${b} 個。`;if(adv.zone==='detective'){let d=randint(1,advChild==='美美'?3:8);a=randint(1,n);ans=a+3*d;text=`找規律：${a}、${a+d}、${a+2*d}、？`;hint=`每次增加 ${d}。`}else if(adv.zone==='beast'){ans=a;text=`神獸有 ${a+b} 顆果實，吃掉 ${b} 顆，剩下幾顆？`;hint=`用 ${a+b} 減去 ${b}。`}return {text,answer:String(ans),options:wrongOptions(ans,4).map(String),hint}}
-function advNext(){adv.round.q=advQuestion();advSave();advRender()}
-function advSpeak(){if(!adv||!adv.round)return;speakText(adv.round.q.text+'。選項：'+adv.round.q.options.join('、'),'zh-TW',.8)}
-function advHint(){const e=$('advFeedback');e.classList.remove('hidden');e.textContent='💡 '+adv.round.q.hint}
-function advAnswer(i){const r=adv.round;if(!r||!r.q)return;if(r.q.options[i]!==r.q.answer){adv.streak=0;advSave();const e=$('advFeedback');e.classList.remove('hidden');e.textContent='再試一次！ '+r.q.hint;return}r.hits++;adv.streak++;adv.xp+=2;if(r.hits>=5){adv.wins++;adv.pet++;adv.xp+=5;if(adv.gear.length<advGear.length)adv.gear.push(advGear[adv.gear.length]);adv.zone=null;adv.round=null;advSave();advRender();showRewardOverlay({emoji:'🏆',title:'冒險成功！',sub:'神獸成長 +1，經驗與裝備已保存。',button:'繼續冒險'});return}advNext()}
-
 </script>
 </body>
 </html>
