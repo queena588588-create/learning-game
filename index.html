@@ -798,15 +798,13 @@ function saveRecent(ids){
   const old=getRecent(), merged=[...ids,...old.filter(x=>!ids.includes(x))].slice(0,220);
   localStorage.setItem(RECENT_KEY,JSON.stringify(merged));
 }
+function questionKey(item){return String(item.text).normalize('NFKC').replace(/\s+/g,'').trim()}
+function uniqueQuestions(pool){const seen=new Set();return pool.filter(item=>{const k=questionKey(item);if(seen.has(k))return false;seen.add(k);return true})}
 function chooseFresh(pool,count){
   const recent=new Set(getRecent());
-  const unique=[];
-  const seen=new Set();
-  for(const item of pool){
-    if(!seen.has(item.id)){seen.add(item.id);unique.push(item)}
-  }
-  let fresh=shuffle(unique.filter(x=>!recent.has(x.id)));
-  let old=shuffle(unique.filter(x=>recent.has(x.id)));
+  const unique=uniqueQuestions(pool);
+  const fresh=shuffle(unique.filter(x=>!recent.has(questionKey(x))&&!recent.has(x.id)));
+  const old=shuffle(unique.filter(x=>recent.has(questionKey(x))||recent.has(x.id)));
   return [...fresh,...old].slice(0,count);
 }
 
@@ -831,12 +829,13 @@ function getRewardState(child){
     const raw=JSON.parse(localStorage.getItem(rewardStoreKey(child))||'{}');
     return {
       meiCorrect:Number(raw.meiCorrect||0),
+      meiAnswered:Array.isArray(raw.meiAnswered)?raw.meiAnswered:[],
       meiAwarded:Array.isArray(raw.meiAwarded)?raw.meiAwarded.map(Number):[],
       yingAwardedLevels:Array.isArray(raw.yingAwardedLevels)?raw.yingAwardedLevels:[],
       todayStars:Number(raw.todayStars||0)
     };
   }catch(e){
-    return {meiCorrect:0,meiAwarded:[],yingAwardedLevels:[],todayStars:0};
+    return {meiCorrect:0,meiAnswered:[],meiAwarded:[],yingAwardedLevels:[],todayStars:0};
   }
 }
 function saveRewardState(child,s){localStorage.setItem(rewardStoreKey(child),JSON.stringify(s))}
@@ -874,6 +873,9 @@ function refreshStarUI(){
 
 function addMeiCorrect(){
   const s=getRewardState('美美');
+  const key=questionKey(state.questions[state.index]);
+  if(monsterRetryMode||s.meiAnswered.includes(key))return {earned:0,repeated:true};
+  s.meiAnswered.push(key);
   s.meiCorrect++;
   const newly=MEI_THRESHOLDS.filter(t=>s.meiCorrect>=t&&!s.meiAwarded.includes(t));
   newly.forEach(t=>{
@@ -1316,10 +1318,10 @@ function makeSchoolHarderPool(g,subject){
     }
   } else if(subject==='國語'){
     const items=[['雖然下雨，小安仍然準時到校。','小安沒有因下雨而遲到'],['妹妹把玩具分類收好，找東西更快了。','分類整理能讓物品更好找'],['小宇先看完說明才開始組積木。','先了解方法再動手'],['大家輪流發言，最後找到都能接受的方法。','溝通能幫助解決不同意見'],['小晴每天練習跳繩，從十下進步到五十下。','持續練習能帶來進步']];
-    for(let r=0;r<8;r++)items.forEach((x,i)=>add(`v7c${g}-${r}-${i}`,`${x[0]} 這句話最主要想告訴我們什麼？`,x[1],[x[1],'事情全靠運氣','只要速度快就好','遇到問題最好不要處理'],`要從整句話推想最重要的意思。`));
+    items.forEach((x,i)=>add(`v7c${g}-${i}`,`${x[0]} 這句話最主要想告訴我們什麼？`,x[1],[x[1],'事情全靠運氣','只要速度快就好','遇到問題最好不要處理'],`要從整句話推想最重要的意思。`));
   } else if(subject==='生活社會'){
     const sit=[['下課時走廊很多人','慢走並注意前方','避免碰撞'],['看到水龍頭沒關緊','把水龍頭關好','節約用水'],['同學不小心弄壞你的東西並道歉','先冷靜溝通','解決衝突'],['在網路遊戲遇到陌生人問學校名稱','不回答並告訴大人','保護個資'],['颱風天風雨很大','留在安全室內並注意警報','防災安全']];
-    for(let r=0;r<8;r++)sit.forEach((x,i)=>add(`v7s${g}-${r}-${i}`,`情境：${x[0]}。哪個做法最適合，而且理由正確？`,`${x[1]}，因為要${x[2]}`,[`${x[1]}，因為要${x[2]}`,'先不管，因為別人會處理','照自己想法做，不需要注意別人','趕快離開，不用告訴任何人'],`這題要同時判斷「做法」和「理由」。`));
+    sit.forEach((x,i)=>add(`v7s${g}-${i}`,`情境：${x[0]}。哪個做法最適合，而且理由正確？`,`${x[1]}，因為要${x[2]}`,[`${x[1]}，因為要${x[2]}`,'先不管，因為別人會處理','照自己想法做，不需要注意別人','趕快離開，不用告訴任何人'],`這題要同時判斷「做法」和「理由」。`));
   }
   return out;
 }
@@ -1331,21 +1333,14 @@ function getPool(){
   return [];
 }
 function startNormalGame(){
-  const pool=getPool();
+  const pool=uniqueQuestions(getPool());
   const yingRule=state.child==='穎寶'?getYingRule():null;
   const count=yingRule?yingRule.size:15;
-  if(pool.length<count){alert('題庫不足，請稍後再試。');return}
-  const hard=pool.filter(x=>String(x.id).startsWith('v7')||String(x.id).startsWith('kg7'));
-  const normal=pool.filter(x=>!String(x.id).startsWith('v7')&&!String(x.id).startsWith('kg7'));
-  const hardCount=Math.min(5,Math.max(0,count-10));
-  const normalCount=count-hardCount;
-  const selected=hard.length>=hardCount && normal.length>=normalCount
-    ? shuffle([...chooseFresh(hard,hardCount),...chooseFresh(normal,normalCount)])
-    : chooseFresh(pool,count);
-  launch(selected.slice(0,count));
+  if(pool.length<count){alert('不同題目不足，請選擇其他科目。');return}
+  launch(chooseFresh(pool,count));
 }
 function launch(list){
-  state.questions=shuffle(list);
+  state.questions=shuffle(uniqueQuestions(list));
   state.index=0;state.score=0;state.combo=0;state.wrong=[];state.locked=false;
   $('score').textContent='0';$('combo').textContent='0';$('total').textContent=state.questions.length;refreshStarUI();
   const label=state.subject==='生活社會'?(state.grade<3?'生活':'社會'):state.subject.replace('幼兒','');
@@ -1366,6 +1361,7 @@ function renderQuestion(){
 }
 function answer(btn,opt,item){
   if(state.locked)return;state.locked=true;
+  saveRecent([questionKey(item)]);
   const all=[...document.querySelectorAll('.answer')];all.forEach(b=>b.disabled=true);
   const isCorrect=String(opt)===item.answer;
   let reward={earned:0};
@@ -1376,6 +1372,8 @@ function answer(btn,opt,item){
 
     if(reward.earned===1 && state.child==='美美'){
       $('feedback').textContent=`🌟 達成 ${reward.threshold} 題里程碑！獲得 ⭐1 顆！`;
+    }else if(reward.repeated){
+      $('feedback').textContent='✅ 答對了！複習題不重複累積學習星。';
     }else if(state.child==='美美'){
       const s=getRewardState('美美');
       const next=MEI_THRESHOLDS.find(t=>!s.meiAwarded.includes(t));
@@ -1400,7 +1398,7 @@ function answer(btn,opt,item){
 }
 $('nextBtn').onclick=()=>{if(state.index<state.questions.length-1){state.index++;renderQuestion()}else finish()};
 function finish(){
-  saveRecent(state.questions.map(x=>x.id));
+  
   show('result');
   const total=state.questions.length,pct=Math.round(state.score/total*100);
 
