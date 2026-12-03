@@ -1268,6 +1268,7 @@ function openStory(id){
   $('storyText').textContent=state.selectedStory.text;show('storyScreen');
 }
 function startStoryQuiz(){
+  monsterRetryMode=false;
   state.mode='reading';state.subject='閱讀';state.level='故事閱讀';
   saveRecent([state.selectedStory.id]);
   launch(state.selectedStory.questions);
@@ -1333,13 +1334,54 @@ function getPool(){
   return [];
 }
 function startNormalGame(){
+  monsterRetryMode=false;
   const pool=uniqueQuestions(getPool());
   const yingRule=state.child==='穎寶'?getYingRule():null;
   const count=yingRule?yingRule.size:15;
   if(pool.length<count){alert('不同題目不足，請選擇其他科目。');return}
   launch(chooseFresh(pool,count));
 }
-function launch(list){
+
+/* Cloud checkpoint: one slot per child / grade / subject / level / story / retry. */
+let checkpointBusy=false, checkpointSlot='', checkpointStamp=0;
+function checkpointKey(){return JSON.stringify([state.grade,state.subject,state.level,state.mode,state.mode==='reading'?state.selectedStory.id:'',monsterRetryMode]);}
+function checkpointLocal(child,key){return 'learningCheckpointV1:'+child+':'+key;}
+function checkpointRead(child,key){try{return JSON.parse(localStorage.getItem(checkpointLocal(child,key))||'null')}catch(e){return null}}
+function checkpointCloud(child,key){return new Promise(resolve=>{
+ const cb='__checkpoint_'+Date.now()+'_'+Math.random().toString(36).slice(2), script=document.createElement('script');let done=false;
+ const end=v=>{if(done)return;done=true;delete window[cb];script.remove();resolve(v)};
+ window[cb]=r=>end(r&&r.success?r.data:null);script.onerror=()=>end(null);
+ script.src=CHALLENGE_PARK_SYNC_URL+'?'+new URLSearchParams({action:'getLearningCheckpoint',child,key,callback:cb,t:Date.now()});document.body.appendChild(script);setTimeout(()=>end(null),5000);
+})}
+function checkpointWrite(finished=false){
+ if(!checkpointSlot||!state.child)return;
+ const child=state.child,key=checkpointSlot;
+ const stamp=checkpointStamp=Math.max(Date.now(),checkpointStamp+1);
+ const data=finished?{stamp,finished:true}:{stamp,finished:false,questions:state.questions,index:state.index+(state.locked?1:0),score:state.score,combo:state.combo,wrong:state.wrong,day:localDayKey(),reward:getRewardState(child),roundStartStars:state.roundStartStars||0};
+ try{localStorage.setItem(checkpointLocal(child,key),JSON.stringify(data))}catch(e){}
+ fetch(CHALLENGE_PARK_SYNC_URL,{method:'POST',mode:'no-cors',keepalive:true,body:new URLSearchParams({action:'saveLearningCheckpoint',child,key,data:JSON.stringify(data)})}).catch(()=>{});
+}
+async function launch(list){
+ if(checkpointBusy)return;checkpointBusy=true;
+ const child=state.child,key=checkpointKey();
+ try{
+ const local=checkpointRead(child,key), remote=await checkpointCloud(child,key);
+ if(state.child!==child||checkpointKey()!==key)return;
+ const saved=remote&&(!local||remote.stamp>local.stamp)?remote:local;
+ checkpointSlot=key;checkpointStamp=saved?Number(saved.stamp)||0:0;
+ if(saved&&!saved.finished&&Array.isArray(saved.questions)&&saved.questions.length&&confirm(`上次已完成 ${saved.index}/${saved.questions.length} 題，繼續挑戰？\n按取消可重新開始。`)){
+ state.questions=saved.questions;state.index=saved.index;state.score=saved.score;state.combo=saved.combo;state.wrong=saved.wrong;state.locked=false;
+ if(saved.day===localDayKey()&&saved.reward){const a=getRewardState(child),b=saved.reward;a.meiAnswered=[...new Set([...a.meiAnswered,...b.meiAnswered])];a.meiCorrect=Math.max(a.meiCorrect,b.meiCorrect,a.meiAnswered.length);a.meiAwarded=[...new Set([...a.meiAwarded,...b.meiAwarded])];a.yingAwardedLevels=[...new Set([...a.yingAwardedLevels,...b.yingAwardedLevels])];a.todayStars=Math.max(a.todayStars,b.todayStars);saveRewardState(child,a)}
+ state.roundStartStars=saved.day===localDayKey()?saved.roundStartStars:getRewardState(child).todayStars;
+ $('score').textContent=state.score;$('combo').textContent=state.combo;$('total').textContent=state.questions.length;refreshStarUI();
+ $('modeLabel').textContent=`${child}｜${state.grade}｜${state.subject}｜${state.level}`;
+ if(state.index>=state.questions.length){finish();return}show('game');renderQuestion();return;
+ }
+ state.roundStartStars=getRewardState(child).todayStars;launchFresh(list);checkpointWrite();
+ }finally{checkpointBusy=false}
+}
+
+function launchFresh(list){
   state.questions=shuffle(uniqueQuestions(list));
   state.index=0;state.score=0;state.combo=0;state.wrong=[];state.locked=false;
   $('score').textContent='0';$('combo').textContent='0';$('total').textContent=state.questions.length;refreshStarUI();
@@ -1395,9 +1437,11 @@ function answer(btn,opt,item){
   $('explain').textContent=item.explain||'';
   $('nextBtn').textContent=state.index===state.questions.length-1?'看成績 🏆':'下一題 ➜';
   $('nextBtn').classList.remove('hidden');
+  checkpointWrite();
 }
 $('nextBtn').onclick=()=>{if(state.index<state.questions.length-1){state.index++;renderQuestion()}else finish()};
 function finish(){
+  checkpointWrite(true);
   
   show('result');
   const total=state.questions.length,pct=Math.round(state.score/total*100);
@@ -1463,7 +1507,7 @@ function finish(){
 $('retryWrong').onclick=()=>startMonsterRetry();
 $('again').onclick=()=>{if(state.mode==='reading')launch(state.selectedStory.questions);else startNormalGame()};
 $('backMenu').onclick=()=>exitGame();
-function exitGame(){if('speechSynthesis' in window)window.speechSynthesis.cancel();if(state.mode==='reading')show('storyListScreen');else show('levelScreen')}
+function exitGame(){if('speechSynthesis' in window)window.speechSynthesis.cancel();if(state.mode==='reading')show('storyListScreen');else if(state.grade==='幼兒園')show('subjectScreen');else show('levelScreen')}
 </script>
 </body>
 </html>
