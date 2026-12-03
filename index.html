@@ -120,7 +120,7 @@ padding:20px;font-size:20px;line-height:1.9;margin:12px 0 18px}
     </div>
     <div id="dailyMissionBox" class="daily-mission"></div>
     <div class="home-note">
-      👑 美美：20／50／90 題各得 ⭐1｜⚡ 穎寶：各難度過關可得 ⭐1
+      👑 美美：20／40／60 題各得 ⭐1｜⚡ 穎寶：各難度過關可得 ⭐1
     </div>
   </section>
 
@@ -132,7 +132,7 @@ padding:20px;font-size:20px;line-height:1.9;margin:12px 0 18px}
       <button class="btn" onclick="chooseChild('美美')">👑 美美</button>
     </div>
     <div class="info" style="margin-top:14px">
-      美美：20／50／90 題各解鎖 ⭐1，當日最多 ⭐3。穎寶：初級 18/20、中級 13/15、困難 12/15、挑戰 11/15，各難度每日可得 ⭐1。
+      美美：20／40／60 題各解鎖 ⭐1，當日最多 ⭐3。穎寶：初級 18/20、中級 13/15、困難 12/15、挑戰 11/15，各難度每日可得 ⭐1。
     </div>
   </section>
 
@@ -146,7 +146,7 @@ padding:20px;font-size:20px;line-height:1.9;margin:12px 0 18px}
       <button class="btn" onclick="chooseGrade(3)">三年級</button>
     </div>
     <div class="info" style="margin-top:14px">
-      系統會記住最近玩過的題目並優先換新題；數學會自動換數字。美美採 20／50／90 題階段獎勵；穎寶初級 20 題答對 18 題、中級 15 題答對 13 題、困難 15 題答對 12 題、挑戰 15 題答對 11 題，各得 ⭐1。
+      系統會記住最近玩過的題目並優先換新題；數學會自動換數字。美美採 20／40／60 題階段獎勵；穎寶初級 20 題答對 18 題、中級 15 題答對 13 題、困難 15 題答對 12 題、挑戰 15 題答對 11 題，各得 ⭐1。
     </div>
   </section>
 
@@ -810,7 +810,7 @@ function chooseFresh(pool,count){
 
 /* ---------- V9 分齡學習獎勵 ---------- */
 const LEARNING_REWARD_VERSION='V9';
-const MEI_THRESHOLDS=[20,50,90];
+const MEI_THRESHOLDS=[20,40,60];
 
 const YING_LEVEL_RULES={
   '初級':{size:20,need:18,code:'YING-EASY-20-18',label:'初級'},
@@ -830,7 +830,7 @@ function getRewardState(child){
     return {
       meiCorrect:Number(raw.meiCorrect||0),
       meiAnswered:Array.isArray(raw.meiAnswered)?raw.meiAnswered:[],
-      meiAwarded:Array.isArray(raw.meiAwarded)?raw.meiAwarded.map(Number):[],
+      meiAwarded:Array.isArray(raw.meiAwarded)?[...new Set(raw.meiAwarded.map(Number).map(t=>t===50?40:t===90?60:t))]:[],
       yingAwardedLevels:Array.isArray(raw.yingAwardedLevels)?raw.yingAwardedLevels:[],
       todayStars:Number(raw.todayStars||0)
     };
